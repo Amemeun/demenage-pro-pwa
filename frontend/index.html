@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeménagePro - Terminal Mobile</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+        }
+        .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+        .header { 
+            background: rgba(255,255,255,0.95);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        .jobs-list { 
+            background: rgba(255,255,255,0.95); 
+            padding: 20px; 
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+        }
+        .job-card { 
+            border: 2px solid #e5e7eb;
+            padding: 20px;
+            margin: 15px 0;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .job-card:hover { 
+            background: #f0f8ff; 
+            border-color: #3b82f6;
+            transform: translateY(-2px);
+        }
+        .btn { 
+            background: #2563eb;
+            color: white;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            margin: 10px 5px;
+            transition: all 0.3s ease;
+            min-height: 50px;
+        }
+        .btn:hover { background: #1d4ed8; }
+        .btn-success { background: #10b981; }
+        .btn-success:hover { background: #059669; }
+        .btn-back { background: #6b7280; }
+        .btn-back:hover { background: #4b5563; }
+        #payment-section { display: none; }
+        .loading { text-align: center; padding: 40px; }
+        .status-online { color: #10b981; }
+        .payment-amount { 
+            font-size: 2em; 
+            color: #2563eb; 
+            font-weight: bold; 
+            text-align: center;
+            margin: 20px 0;
+        }
+        .job-details { margin: 15px 0; }
+        .job-details p { margin: 8px 0; }
+        .processing { opacity: 0.6; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📦 DeménagePro</h1>
+            <p>Terminal Mobile - Camion #<span id="truck-id">001</span></p>
+            <div id="status" class="status-online">🟢 En ligne - Mode Test</div>
+        </div>
+
+        <div id="jobs-section" class="jobs-list">
+            <h2>📅 Planning du jour</h2>
+            <div id="jobs-container">
+                <div class="loading">Chargement du planning...</div>
+            </div>
+            <button class="btn" onclick="loadJobs()">🔄 Actualiser</button>
+        </div>
+
+        <div id="payment-section" class="jobs-list">
+            <h2>💳 Traitement du Paiement</h2>
+            <div id="payment-details"></div>
+            <div class="payment-amount" id="payment-amount"></div>
+            <button class="btn btn-success" onclick="processPayment()" id="pay-btn">
+                💳 Traiter le Paiement
+            </button>
+            <button class="btn btn-back" onclick="goBack()">← Retour au Planning</button>
+        </div>
+    </div>
+
+    <script>
+        let currentJob = null;
+        const truckId = '001';
+
+        document.addEventListener('DOMContentLoaded', loadJobs);
+
+        async function loadJobs() {
+            const container = document.getElementById('jobs-container');
+            container.innerHTML = '<div class="loading">Chargement du planning...</div>';
+            
+            try {
+                const today = new Date().toISOString().split('T')[0];
+                const response = await fetch(`/api/jobs/truck?truck_id=${truckId}&date=${today}`);
+                const data = await response.json();
+                
+                displayJobs(data.data);
+            } catch (error) {
+                console.error('Erreur chargement jobs:', error);
+                container.innerHTML = 
+                    '<p style="color: red; text-align: center;">❌ Erreur de chargement</p>';
+            }
+        }
+
+        function displayJobs(jobs) {
+            const container = document.getElementById('jobs-container');
+            
+            if (jobs.length === 0) {
+                container.innerHTML = '<p style="text-align: center;">📭 Aucun déménagement prévu</p>';
+                return;
+            }
+
+            container.innerHTML = jobs.map(job => `
+                <div class="job-card" onclick="selectJob('${job.id}', ${job.base_amount}, '${job.client_name}')">
+                    <div class="job-details">
+                        <h3>👤 ${job.client_name}</h3>
+                        <p>📞 ${job.client_phone}</p>
+                        <p>📍 <strong>Départ:</strong> ${job.pickup_address}</p>
+                        <p>📍 <strong>Arrivée:</strong> ${job.delivery_address}</p>
+                        <p>⏰ <strong>Heure:</strong> ${job.scheduled_time}</p>
+                        <p>💰 <strong>Montant:</strong> ${job.base_amount}€</p>
+                    </div>
+                    <div style="text-align: center; margin-top: 15px;">
+                        <span class="btn" style="display: inline-block; margin: 0;">
+                            ✅ Sélectionner ce Déménagement
+                        </span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function selectJob(jobId, amount, clientName) {
+            currentJob = { id: jobId, amount: amount, clientName: clientName };
+            
+            document.getElementById('payment-details').innerHTML = `
+                <div style="text-align: center;">
+                    <h3>👤 ${clientName}</h3>
+                    <p><strong>Job ID:</strong> ${jobId}</p>
+                    <p style="color: #6b7280;">Le déménagement est terminé, procédez au paiement</p>
+                </div>
+            `;
+            
+            document.getElementById('payment-amount').textContent = `${amount}€`;
+            
+            document.getElementById('jobs-section').style.display = 'none';
+            document.getElementById('payment-section').style.display = 'block';
+        }
+
+        async function processPayment() {
+            if (!currentJob) return;
+
+            const payBtn = document.getElementById('pay-btn');
+            payBtn.textContent = '⏳ Traitement en cours...';
+            payBtn.classList.add('processing');
+
+            try {
+                const response = await fetch('/api/payments/pax/process', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        amount: currentJob.amount,
+                        jobId: currentJob.id
+                    })
+                });
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    payBtn.textContent = '✅ Paiement Réussi !';
+                    
+                    document.getElementById('payment-details').innerHTML = `
+                        <div style="text-align: center; padding: 20px; background: #f0fdf4; border-radius: 8px; border: 2px solid #10b981;">
+                            <h3>✅ Paiement Confirmé</h3>
+                            <p><strong>Client:</strong> ${currentJob.clientName}</p>
+                            <p><strong>Montant:</strong> ${result.amount}€</p>
+                            <p><strong>Référence:</strong> ${result.reference}</p>
+                            <p><strong>Carte:</strong> ${result.cardType} ****${result.last4Digits}</p>
+                        </div>
+                    `;
+                    
+                    setTimeout(() => {
+                        goBack();
+                    }, 3000);
+                    
+                } else {
+                    throw new Error('Erreur de paiement');
+                }
+            } catch (error) {
+                console.error('Erreur paiement:', error);
+                payBtn.textContent = '❌ Erreur - Réessayer';
+                payBtn.classList.remove('processing');
+            }
+        }
+
+        function goBack() {
+            document.getElementById('payment-section').style.display = 'none';
+            document.getElementById('jobs-section').style.display = 'block';
+            currentJob = null;
+            
+            const payBtn = document.getElementById('pay-btn');
+            payBtn.textContent = '💳 Traiter le Paiement';
+            payBtn.classList.remove('processing');
+        }
+    </script>
+</body>
+</html>
